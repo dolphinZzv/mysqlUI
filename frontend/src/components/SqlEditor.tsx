@@ -95,6 +95,10 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
   const [selected, setSelected] = useState(0);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [activeWord, setActiveWord] = useState<{ start: number; end: number } | null>(null);
+  // IME (e.g. Chinese input) composition state: autocomplete must stay away while composing,
+  // otherwise committing a composition with Enter would splice the suggestion into the buffer.
+  const composingRef = useRef(false);
+  const justEndedCompositionRef = useRef(false);
 
   const lineCount = Math.max(1, value.split("\n").length);
 
@@ -174,7 +178,7 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
   const openSuggestions = useCallback(
     (force: boolean) => {
       const ta = textareaRef.current;
-      if (!ta) return;
+      if (!ta || composingRef.current) return;
       const caret = ta.selectionStart;
       const before = value.slice(0, caret);
       const wordMatch = /([A-Za-z_][A-Za-z0-9_$]*)$/.exec(before);
@@ -223,8 +227,10 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
   const applySuggestion = useCallback(
     (s: Suggestion) => {
       const ta = textareaRef.current;
-      if (!ta || !activeWord) return;
-      const next = value.slice(0, activeWord.start) + s.label + value.slice(activeWord.end);
+      if (!ta || !activeWord || !s || composingRef.current) return;
+      // Read the live textarea value instead of the `value` prop: the prop can lag behind
+      // during fast typing / IME composition and would corrupt the surrounding text.
+      const next = ta.value.slice(0, activeWord.start) + s.label + ta.value.slice(activeWord.end);
       onChange(next);
       setSuggestions([]);
       setMenuPos(null);
@@ -234,7 +240,7 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
         ta.focus();
       });
     },
-    [value, activeWord, onChange]
+    [activeWord, onChange]
   );
 
   useEffect(() => {
@@ -267,6 +273,12 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
   }, [value, onChange]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Never handle keys that belong to the IME: the Enter/Tab used to commit a Chinese
+    // composition must not be swallowed by the autocomplete menu (`s` + commit -> `sSELECT`).
+    // `keyCode 229` covers browsers that clear isComposing before compositionend.
+    const composing = composingRef.current || e.nativeEvent.isComposing || e.keyCode === 229;
+    if (composing || justEndedCompositionRef.current) return;
+
     if (suggestions.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -355,6 +367,22 @@ export function SqlEditor({ value, onChange, onRun, schema, placeholder, classNa
           placeholder={placeholder}
           onChange={(e) => {
             onChange(e.target.value);
+            if (composingRef.current) return;
+            requestAnimationFrame(() => openSuggestions(false));
+          }}
+          onCompositionStart={() => {
+            composingRef.current = true;
+            setSuggestions([]);
+            setMenuPos(null);
+          }}
+          onCompositionEnd={(e) => {
+            composingRef.current = false;
+            // Safari fires compositionend before the committing keydown, so ignore that key too.
+            justEndedCompositionRef.current = true;
+            window.setTimeout(() => {
+              justEndedCompositionRef.current = false;
+            }, 0);
+            onChange(e.currentTarget.value);
             requestAnimationFrame(() => openSuggestions(false));
           }}
           onKeyDown={onKeyDown}

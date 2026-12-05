@@ -15,6 +15,7 @@ import {
   GitCompare,
   History,
   Loader2,
+  Lock,
   MoreVertical,
   Network,
   Pencil,
@@ -595,6 +596,16 @@ export function Sidebar({
                     )}
                     {conn.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
                     <span className="min-w-0 flex-1 truncate font-medium">{conn.name}</span>
+                    {conn.readOnly && (
+                      <span
+                        className="flex shrink-0 items-center gap-0.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold leading-none text-amber-500"
+                        title={t("connection.readOnlyHint", "Block inserts, updates, deletes and DDL on this connection.")}
+                        aria-label={t("connection.readOnly", "Read-only")}
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        {t("connection.readOnlyBadge", "RO")}
+                      </span>
+                    )}
                     {conn.ssh?.enabled && (
                       <Network
                         className="h-3 w-3 shrink-0 text-sky-400"

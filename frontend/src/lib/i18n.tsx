@@ -474,6 +474,7 @@ const zh: Record<string, string> = {
 
   // connection dialog
   "connection.readOnly": "只读模式",
+  "connection.readOnlyBadge": "只读",
   "connection.readOnlyHint": "阻止该连接上的插入、更新、删除和 DDL 操作。",
 
   // app shell
